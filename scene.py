@@ -15,7 +15,7 @@ class MovingCoilGalvanometer(VoiceScene):
     def section(self, title, text):
         head = Text(title, font_size=36, color=YELLOW).to_edge(UP, buff=0.3)
         with self.voiceover(text) as tracker:
-            old = [m for m in self.mobjects if not isinstance(m, ValueTracker)]
+            old = list(self.mobjects)
             for m in old:
                 m.clear_updaters()
             if old:
@@ -65,8 +65,6 @@ class MovingCoilGalvanometer(VoiceScene):
         q.arrange(DOWN, buff=0.2).move_to(UP * 1.9)
         sol = VGroup(*[MathTex(s, font_size=38) for s, _, _ in steps])
         sol.arrange(DOWN, buff=0.4).move_to(DOWN * 1.35)
-        for row, (s, _) in zip(q, [(l, None) for l in lines]):
-            pass
         self.say(steps[0][1], FadeIn(q), rt=1.5)
         for row, (_, _, spoken) in zip(sol, steps):
             self.say(spoken, Write(row), rt=2)
@@ -344,4 +342,146 @@ class MovingCoilGalvanometer(VoiceScene):
                  Create(w), FadeIn(g), FadeIn(sh))
         self.say("Let I g be the full scale current. The rest, I minus I g, takes the shunt route.",
                  FadeIn(cur))
-        a = self.te
+        a = self.tex(r"I_g G = (I - I_g)\,S", [3.3, 1.6, 0])
+        self.say("Parallel branches have the same voltage. So I g times G equals I minus I g, times S.", Write(a))
+        b = self.tex(r"S = \frac{I_g G}{I - I_g}", [3.3, 0.2, 0], 50, YELLOW)
+        self.say("Here G is the coil resistance. So S equals I g G, divided by I minus I g.", Write(b))
+        c = self.tex(r"I = nI_g \Rightarrow S = \frac{G}{n-1}", [3.3, -1.3, 0])
+        self.say("Want to increase the range n times? Then S is simply G over n minus one.", Write(c))
+        d = self.tex(r"R_A = \frac{GS}{G+S}", [3.3, -2.8, 0])
+        self.say("The ammeter's resistance is the parallel combination, which is very small.", Write(d))
+        self.say("That's good, because an ammeter goes in series and shouldn't disturb the current. An ideal one has zero resistance.")
+
+    def voltmeter(self):
+        self.section("8. Conversion to voltmeter",
+                     "What if we want to measure voltage instead?")
+        w = self.wire((-6.4, 0), (-0.6, 0))
+        g = self.meter([-4.6, 0, 0])
+        r = self.resistor([-2.4, 0, 0], "R")
+        ends = VGroup(Dot([-6.4, 0, 0]), Dot([-0.6, 0, 0]),
+                      self.tex("V", [-3.5, -1.2, 0], 44, YELLOW),
+                      self.tex(r"I_g \rightarrow", [-3.5, 0.8, 0], 38, YELLOW))
+        self.say("This time, we connect a large resistance in series with the galvanometer.",
+                 Create(w), FadeIn(g), FadeIn(r))
+        self.say("At the maximum voltage V, the current must be exactly I g.", FadeIn(ends))
+        a = self.tex(r"V = I_g (G + R)", [3.3, 1.6, 0])
+        self.say("So V equals I g, times G plus R.", Write(a))
+        b = self.tex(r"R = \frac{V}{I_g} - G", [3.3, 0.2, 0], 50, YELLOW)
+        self.say("Which gives R equals V over I g, minus G.", Write(b))
+        c = self.tex(r"V = nV_g \Rightarrow R = (n-1)G", [3.3, -1.3, 0])
+        self.say("To increase the voltage range n times, add n minus one times G.", Write(c))
+        self.say("A voltmeter goes in parallel, so it needs a high resistance. An ideal one draws no current.")
+
+    def half_deflection(self):
+        self.section("9. Half deflection method",
+                     "But how do we find the galvanometer's own resistance? We use the half deflection method.")
+        main = self.wire((-3.2, 1.2), (-6.2, 1.2), (-6.2, -1.2), (-3.2, -1.2))
+        branch = self.wire((-3.2, 1.2), (-3.2, -1.2))
+        shunt = self.wire((-3.2, 1.2), (-1.4, 1.2), (-1.4, -1.2), (-3.2, -1.2))
+        g = self.meter([-3.2, 0, 0])
+        r = self.resistor([-4.8, 1.2, 0], "R")
+        s = self.resistor([-1.4, -0.2, 0], "S")
+        bat = VGroup(
+            Rectangle(width=0.3, height=0.3, stroke_width=0).set_fill(BLACK, 1).move_to([-4.6, -1.2, 0]),
+            Line([-4.75, -1.65, 0], [-4.75, -0.75, 0]),
+            Line([-4.45, -1.45, 0], [-4.45, -0.95, 0], stroke_width=8),
+            MathTex("E", font_size=34).move_to([-4.6, -2.1, 0]))
+        sw = VGroup(Dot([-1.4, 0.7, 0]), self.label("K", [-0.95, 0.7, 0], 28))
+        self.say("A cell, a high resistance R, and the galvanometer are in series. We note the deflection theta.",
+                 Create(main), Create(branch), FadeIn(r), FadeIn(g), FadeIn(bat))
+        self.say("Then we close a key K, which connects a shunt S across the galvanometer.",
+                 Create(shunt), FadeIn(s), FadeIn(sw))
+        self.say("We adjust S until the deflection becomes exactly half.")
+        a = self.tex(r"I_1 = \frac{E}{R+G}", [3.2, 1.7, 0])
+        b = self.tex(r"\frac{I_1}{2} = \frac{E}{R+\frac{GS}{G+S}}\cdot\frac{S}{G+S}", [3.2, 0.1, 0], 40)
+        c = self.tex(r"G = \frac{RS}{R-S}", [3.2, -1.6, 0], 52, YELLOW)
+        d = self.tex(r"R \gg S \Rightarrow G \approx S", [3.2, -3.0, 0], 38)
+        self.say("Before closing the key, the current is E divided by R plus G.", Write(a))
+        self.say("Afterwards, only the fraction S over G plus S of the new total current passes through the coil.",
+                 Write(b))
+        self.say("Put them together, and you get G equals R S, divided by R minus S.", Write(c))
+        self.say("If R is very large compared to S, then G is nearly equal to S.", Write(d))
+        self.say("The figure of merit, current per division, then follows as I one divided by the number of divisions.")
+
+    def problems(self):
+        self.problem(
+            "Problem 1: JEE Advanced 2018 type",
+            "Time for the hard ones. Pause after each question, and try it yourself first.",
+            ["N = 50,  A = 2 × 10⁻⁴ m²,  B = 0.02 T,  k = 10⁻⁴ N m/rad",
+             "Full scale deflection 0.2 rad, coil resistance 50 Ω.",
+             "Find the shunt needed for a 1 A ammeter."],
+            [(r"I_g = \frac{k\theta}{NAB}",
+              "Fifty turns, and a torsional constant given. We need the shunt for a one ampere ammeter.",
+              "First find the full scale current. It's k theta divided by N A B."),
+             (r"I_g = \frac{10^{-4}\times 0.2}{50\times 2\times10^{-4}\times 0.02} = 0.1\,\text{A}", "",
+              "Substitute the values, and you get zero point one ampere."),
+             (r"S = \frac{0.1\times 50}{1-0.1}", "",
+              "Now use the shunt formula, with G as fifty ohms."),
+             (r"S = \frac{50}{9} \approx 5.56\,\Omega", "",
+              "So the shunt is about five point five six ohms.")])
+
+        self.problem(
+            "Problem 2: Charge pulse",
+            "Next, a really good one. It mixes magnetism with rotational mechanics.",
+            ["Coil: NAB = 2 × 10⁻⁴ (SI), k = 10⁻⁴ N m/rad, inertia J = 4 × 10⁻⁸ kg m²",
+             "A charge Q = 2 mC passes in a very short time.",
+             "Find the maximum deflection."],
+            [(r"\int \tau\,dt = NAB\int i\,dt = NABQ = J\omega",
+              "A charge passes through the coil almost instantly. How far will it swing?",
+              "The pulse gives an angular impulse. N A B times Q equals J times omega, the initial angular speed."),
+             (r"\tfrac12 J\omega^2 = \tfrac12 k\theta_{max}^2", "",
+              "The coil hasn't moved yet during the pulse. After that, kinetic energy turns into spring energy."),
+             (r"\theta_{max} = \frac{NABQ}{\sqrt{kJ}}", "",
+              "So maximum theta is N A B Q, divided by the square root of k J."),
+             (r"\theta_{max} = \frac{2\times10^{-4}\times 2\times10^{-3}}{2\times 10^{-6}} = 0.2\,\text{rad}", "",
+              "Putting in the numbers gives zero point two radian. We've ignored damping here.")])
+
+        self.problem(
+            "Problem 3: Field is NOT radial",
+            "Now let's break our favourite assumption.",
+            ["The field is uniform, and the coil plane is initially parallel to it.",
+             "Current I₁ gives 30°. Current I₂ gives 60°.",
+             "Find I₂ / I₁."],
+            [(r"\alpha = 90^\circ - \theta",
+              "Suppose the field is uniform, not radial. Can we still say current is proportional to theta?",
+              "No! After turning by theta, the angle between normal and field is ninety minus theta."),
+             (r"NIAB\cos\theta = k\theta", "",
+              "So the balance condition has a cos theta in it."),
+             (r"I \propto \frac{\theta}{\cos\theta}", "",
+              "That makes current proportional to theta over cos theta."),
+             (r"\frac{I_2}{I_1} = 2\times\frac{\cos30^\circ}{\cos60^\circ} = 2\sqrt3 \approx 3.46", "",
+              "The ratio is two root three, about three point four six. Not two!")])
+
+        self.problem(
+            "Problem 4: Sensitivity trap",
+            "One last problem, on sensitivity.",
+            ["The number of turns is increased by 50%.",
+             "The coil resistance becomes double.",
+             "How do the two sensitivities change?"],
+            [(r"S_I \propto N,\qquad S_V \propto \frac{N}{R}",
+              "Here the new wire is different, so resistance doesn't simply follow the number of turns.",
+              "Current sensitivity depends on N, while voltage sensitivity depends on N over R."),
+             (r"S_I' = 1.5\,S_I", "",
+              "So current sensitivity rises by fifty percent."),
+             (r"S_V' = \frac{1.5}{2}\,S_V = 0.75\,S_V", "",
+              "But voltage sensitivity becomes one point five over two, which is zero point seven five."),
+             (r"S_I:\ +50\%,\qquad S_V:\ -25\%", "",
+              "One goes up by fifty percent, and the other falls by twenty five percent.")])
+
+    def recap(self):
+        self.section("Quick recap", "Great work! Let's put the whole thing together.")
+        rows = VGroup(*[MathTex(s, font_size=42) for s in [
+            r"\tau_{def} = NIAB \quad (\text{radial field})",
+            r"NIAB = k\theta \;\Rightarrow\; \theta \propto I",
+            r"S_I = \frac{NAB}{k},\qquad S_V = \frac{NAB}{kR}",
+            r"S = \frac{I_g G}{I-I_g},\qquad R = \frac{V}{I_g}-G",
+            r"G = \frac{RS}{R-S}",
+        ]]).arrange(DOWN, buff=0.45).move_to(DOWN * 0.45)
+        self.say("A radial field makes the deflecting torque N I A B, whatever the angle.", FadeIn(rows[0]))
+        self.say("The spring balances it, so deflection is proportional to current.", FadeIn(rows[1]))
+        self.say("Remember that resistance enters voltage sensitivity, but not current sensitivity.",
+                 FadeIn(rows[2]))
+        self.say("Small shunt in parallel for an ammeter. Large resistance in series for a voltmeter.",
+                 FadeIn(rows[3]))
+        self.say("And half deflection gives you the coil resistance.", FadeIn(rows[4]))
+        self.say("Don't just memorise these. Can you derive each one on a blank page? Try it tonight. All the best!")
