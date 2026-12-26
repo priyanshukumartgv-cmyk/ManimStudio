@@ -76,10 +76,18 @@ jobs:
               pass
           PYEOF
       - name: Render every scene
-        run: >
-          docker run --rm --user root -v "$PWD:/manim" -w /manim
-          manimcommunity/manim:stable
-          sh -c "pip install -q edge-tts && manim -qm -a scene.py"
+        run: |
+          docker run --rm --user root -v "$PWD:/manim" -w /manim \
+            manimcommunity/manim:stable \
+            sh -c '
+              set -e
+              PY=$(head -n 1 "$(command -v manim)" | cut -c 3-)
+              echo "Manim uses: $PY"
+              "$PY" -m pip --version || "$PY" -m ensurepip
+              "$PY" -m pip install -q edge-tts
+              "$PY" -c "import edge_tts, manim"
+              "$PY" -m manim -qm -a scene.py
+            '
       - uses: actions/upload-artifact@v4
         with:
           name: videos
