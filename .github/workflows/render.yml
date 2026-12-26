@@ -1,0 +1,89 @@
+name: Render Manim
+on:
+  push:
+    paths: [scene.py]
+  workflow_dispatch:
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Add the voiceover helper
+        run: |
+          cat > voice.py <<'PYEOF'
+          """VoiceScene: Manim scenes with a natural neural voiceover (edge-tts)."""
+          import time
+          from contextlib import contextmanager
+          from pathlib import Path
+          from types import SimpleNamespace
+
+          import av
+          import edge_tts
+          from manim import Scene, ThreeDScene, config
+
+
+          def _to_wav(source, target):
+              """Convert to WAV and return the length in seconds."""
+              samples = 0
+              with av.open(str(source)) as inp, av.open(str(target), "w", format="wav") as out:
+                  stream = out.add_stream("pcm_s16le", rate=44100, layout="mono")
+                  resampler = av.AudioResampler(format="s16", layout="mono", rate=44100)
+                  for frame in [*inp.decode(audio=0), None]:
+                      for part in resampler.resample(frame):
+                          samples += part.samples
+                          out.mux(stream.encode(part))
+                  out.mux(stream.encode(None))
+              return samples / 44100
+
+
+          class _Voice:
+              voice = "en-IN-PrabhatNeural"
+              voice_rate = "+0%"
+              _line = 0
+
+              def _speak(self, text):
+                  self._line += 1
+                  folder = Path(config.media_dir) / "voice"
+                  folder.mkdir(parents=True, exist_ok=True)
+                  stem = folder / f"{type(self).__name__}_{self._line}"
+                  mp3, wav = stem.with_suffix(".mp3"), stem.with_suffix(".wav")
+                  for attempt in range(4):
+                      try:
+                          edge_tts.Communicate(text, self.voice, rate=self.voice_rate).save_sync(str(mp3))
+                          break
+                      except Exception:
+                          if attempt == 3:
+                              raise
+                          time.sleep(3 * (attempt + 1))
+                  return wav, _to_wav(mp3, wav)
+
+              @contextmanager
+              def voiceover(self, text):
+                  """Play one narration line while the animations inside the block run."""
+                  wav, length = self._speak(text)
+                  start = self.renderer.time
+                  self.add_sound(str(wav))
+                  yield SimpleNamespace(duration=length)
+                  remaining = length - (self.renderer.time - start)
+                  self.wait(max(remaining, 0) + 0.3)
+
+
+          class VoiceScene(_Voice, Scene):
+              pass
+
+
+          class VoiceThreeDScene(_Voice, ThreeDScene):
+              pass
+          PYEOF
+      - name: Render every scene
+        run: >
+          docker run --rm --user root -v "$PWD:/manim" -w /manim
+          manimcommunity/manim:stable
+          sh -c "pip install -q edge-tts && manim -qm -a scene.py"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: videos
+          if-no-files-found: error
+          path: |
+            media/videos/**/*.mp4
+            !media/videos/**/partial_movie_files/**
