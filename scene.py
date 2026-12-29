@@ -1,18 +1,57 @@
 from manim import *
 from voice import VoiceScene
 import numpy as np
+import os
+import tempfile
+import wave
 
 A, K, W = 0.8, PI / 2, PI          # drawing amplitude, wave number, angular frequency
+
+
+def make_sound(name, signal, rate=44100):
+    """Save a mono signal (values between -1 and 1) as a wav file."""
+    path = os.path.join(tempfile.gettempdir(), f"sw_{name}.wav")
+    with wave.open(path, "wb") as f:
+        f.setnchannels(1)
+        f.setsampwidth(2)
+        f.setframerate(rate)
+        f.writeframes((np.clip(signal, -1, 1) * 32767).astype(np.int16).tobytes())
+    return path
+
+
+def t_axis(seconds):
+    return np.linspace(0, seconds, int(44100 * seconds), endpoint=False)
+
+
+def sound_effects():
+    t = t_axis(1.2)     # string pluck
+    pluck = sum(np.sin(2 * PI * 196 * n * t) / n for n in range(1, 6)) * np.exp(-4 * t) * 0.4
+    t = t_axis(0.5)     # whoosh for a new section
+    noise = np.convolve(np.random.default_rng(1).uniform(-1, 1, t.size), np.ones(30) / 30, "same")
+    whoosh = noise * np.sin(PI * t / 0.5) ** 2 * 2
+    t = t_axis(0.35)    # soft chime when an equation forms
+    chime = (np.sin(2 * PI * 880 * t) + 0.5 * np.sin(2 * PI * 1320 * t)) * np.exp(-10 * t) * 0.4
+    return {k: make_sound(k, v) for k, v in [("pluck", pluck), ("whoosh", whoosh), ("chime", chime)]}
 
 
 class StringWaveEnergy(VoiceScene):
     voice = "en-IN-NeerjaNeural"
 
     # ---------- helpers ----------
-    def say(self, text, *anims, rt=1.5):
+    def sfx(self, name, gain=-12):
+        self.add_sound(self.sounds[name], gain=gain)
+
+    def say(self, text, *anims, sound=None):
+        """Animations are stretched to stay in step with the narration."""
         with self.voiceover(text) as tracker:
             if anims:
-                self.play(*anims, run_time=min(rt, tracker.duration))
+                if sound:
+                    self.sfx(sound)
+                self.play(*anims, run_time=0.9 * tracker.duration)
+
+    def morph(self, text, source, target):
+        """Grow a new equation out of an earlier one, in step with the voice."""
+        self.say(text, TransformFromCopy(source, target), sound="chime")
 
     def flow(self, text, clock):
         """Keep the wave moving for as long as the narration lasts."""
@@ -26,10 +65,13 @@ class StringWaveEnergy(VoiceScene):
             old = list(self.mobjects)
             for m in old:
                 m.clear_updaters()
-            if old:
-                self.play(*[FadeOut(m) for m in old], run_time=0.6)
+            self.sfx("whoosh", -16)
+            anims = [FadeOut(m) for m in old if m is not self.head]
+            anims.append(ReplacementTransform(self.head, head) if self.head else FadeIn(head))
+            self.play(*anims, run_time=1)
             self.clear()
-            self.play(FadeIn(head), run_time=0.6)
+            self.add(head)
+            self.head = head
 
     def tex(self, s, pos, size=40, color=WHITE, width=12):
         m = MathTex(s, font_size=size, color=color)
@@ -51,6 +93,8 @@ class StringWaveEnergy(VoiceScene):
 
     # ---------- video ----------
     def construct(self):
+        self.sounds = sound_effects()
+        self.head = None
         self.intro()
         self.basics()
         self.force()
@@ -65,7 +109,14 @@ class StringWaveEnergy(VoiceScene):
     def intro(self):
         clock = ValueTracker(0)
         title = Text("Energy in Waves on a String", font_size=44, color=YELLOW).to_edge(UP, buff=0.6)
-        self.say("Hello! Flick one end of a rope, and the other end jumps a moment later.", Write(title))
+        self.head = title
+        string = Line([-6, -0.3, 0], [6, -0.3, 0], stroke_width=5)
+        shape = ParametricFunction(lambda x: np.array([x, -0.3 + A * np.sin(-K * x), 0]),
+                                   t_range=[-6, 6, 0.05], stroke_width=5)
+        self.say("Hello! Flick one end of a rope, and the other end jumps a moment later.",
+                 Write(title), Create(string))
+        self.say("The flat string takes the shape of a wave.", Transform(string, shape), sound="pluck")
+        self.remove(string)
         self.add(self.wave(clock, -0.3), self.particle(clock, 0, -0.3))
         self.flow("Watch the yellow dot. It only moves up and down. It never travels along the string.", clock)
         self.flow("Yet something does travel to the right. That something is energy.", clock)
@@ -110,16 +161,17 @@ class StringWaveEnergy(VoiceScene):
 
     def power(self):
         self.section("3. Instantaneous power", "Now just differentiate the wave equation.")
-        steps = [
-            (r"\frac{\partial y}{\partial x} = -\frac{\omega}{v}A\cos\omega(t - x/v)",
-             "The slope is minus omega over v, times A cos."),
-            (r"\frac{\partial y}{\partial t} = \omega A\cos\omega(t - x/v)",
-             "The particle velocity is omega A cos."),
-            (r"P = \frac{\omega^2 A^2 F}{v}\cos^2\omega(t - x/v)",
-             "Multiply them with minus F. The two minus signs cancel."),
-        ]
-        for i, (s, spoken) in enumerate(steps):
-            self.say(spoken, Write(self.tex(s, [0, 1.7 - 1.6 * i, 0], 44)))
+        wave_eq = self.tex(r"y = A\sin\omega(t - x/v)", [0, 2.1, 0], 40)
+        slope = self.tex(r"\frac{\partial y}{\partial x} = -\frac{\omega}{v}A\cos\omega(t - x/v)",
+                         [-3.4, 0.3, 0], 36, width=6.4)
+        vel = self.tex(r"\frac{\partial y}{\partial t} = \omega A\cos\omega(t - x/v)",
+                       [3.4, 0.3, 0], 36, width=6.4)
+        power = self.tex(r"P = \frac{\omega^2 A^2 F}{v}\cos^2\omega(t - x/v)", [0, -1.8, 0], 48, YELLOW)
+        self.say("Start with the wave equation.", Write(wave_eq))
+        self.morph("Differentiate with respect to x. The slope is minus omega over v, times A cos.",
+                   wave_eq, slope)
+        self.morph("Differentiate with respect to time. The particle velocity is omega A cos.", wave_eq, vel)
+        self.morph("Multiply the two with minus F. The minus signs cancel.", VGroup(slope, vel), power)
         self.say("Cos squared is never negative. So energy always flows forward, never backward.")
 
     def average(self):
@@ -128,14 +180,14 @@ class StringWaveEnergy(VoiceScene):
                   tips=False).move_to([0, 0.7, 0])
         g = ax.plot(lambda t: np.cos(2 * PI * t) ** 2, color=YELLOW)
         half = DashedLine(ax.c2p(0, 0.5), ax.c2p(2, 0.5), color=GREEN)
-        self.say("Here is cos squared against time, over two periods.", Create(ax), Create(g), rt=3)
+        self.say("Here is cos squared against time, over two periods.", Create(ax), Create(g))
         self.say("It swings between zero and one. The peaks above half exactly fill the dips below. "
                  "So the average is one half.", Create(half))
         a = self.tex(r"P_{av} = \frac{1}{2}\frac{\omega^2A^2F}{v} = \frac{1}{2}\mu v\,\omega^2A^2",
                      [0, -1.6, 0], 44)
         b = self.tex(r"P_{av} = 2\pi^2\mu v A^2\nu^2", [0, -3.0, 0], 50, YELLOW)
         self.say("Using F equals mu v squared, we get half mu v, omega squared A squared.", Write(a))
-        self.say("In terms of frequency, it is two pi squared, mu v, A squared nu squared.", Write(b))
+        self.morph("In terms of frequency, it is two pi squared, mu v, A squared nu squared.", a, b)
 
     def energy_density(self):
         self.section("5. Where is the energy stored?",
@@ -162,8 +214,9 @@ class StringWaveEnergy(VoiceScene):
                      [0, -1.6, 0], 44, YELLOW)
         self.say("Kinetic energy per unit length is half mu, into particle velocity squared.", Write(a))
         self.say("Potential energy comes from stretching. It is half F, into slope squared.", Write(b))
-        self.say("Since F is mu v squared, the two are equal at every point, at every instant.", Write(c))
-        self.say("Average energy per unit length, times wave speed, gives the average power.", Write(d))
+        self.morph("Since F is mu v squared, the two are equal at every point, at every instant.",
+                   VGroup(a, b), c)
+        self.morph("Average energy per unit length, times wave speed, gives the average power.", c, d)
         self.say("Careful! In simple harmonic motion, kinetic is maximum when potential is minimum. "
                  "In a travelling wave, both peak together.", Indicate(c))
 
@@ -181,8 +234,11 @@ class StringWaveEnergy(VoiceScene):
         self.section(title, "Pause the video, and try this yourself first.")
         q = VGroup(*[Text(s, font_size=28) for s in lines]).arrange(DOWN, buff=0.2).move_to(UP * 1.9)
         self.say("Here is the question.", FadeIn(q))
+        prev = q
         for i, (s, spoken) in enumerate(steps):
-            self.say(spoken, Write(self.tex(s, [0, 0.2 - 1.2 * i, 0], 40)), rt=2)
+            row = self.tex(s, [0, 0.2 - 1.2 * i, 0], 40)
+            self.morph(spoken, prev, row)
+            prev = row
 
     def problems(self):
         self.problem("Problem 1: Find the power",
